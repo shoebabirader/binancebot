@@ -1,3 +1,27 @@
+# --- Real-time External Analytics Integration Stubs ---
+def fetch_onchain_data(symbol):
+    """Stub: Integrate with Glassnode, CryptoQuant, etc."""
+    # Example: return {'active_addresses': 12345, 'tx_volume': 67890}
+    return {}
+
+def fetch_sentiment_data(symbol):
+    """Stub: Integrate with LunarCrush, Twitter, etc."""
+    # Example: return {'sentiment_score': 0.7, 'tweet_volume': 1000}
+    return {}
+
+def fetch_intermarket_data():
+    """Stub: Integrate with macro indices, VIX, DXY, etc."""
+    # Example: return {'vix': 15.2, 'dxy': 102.5}
+    return {}
+
+def engineer_external_features(df, symbol):
+    """Combine external analytics into feature set."""
+    onchain = fetch_onchain_data(symbol)
+    sentiment = fetch_sentiment_data(symbol)
+    intermarket = fetch_intermarket_data()
+    for k, v in {**onchain, **sentiment, **intermarket}.items():
+        df[k] = v
+    return df
 import pandas as pd
 import ta
 import numpy as np
@@ -62,12 +86,66 @@ def _compute_cmf(high, low, close, volume, window=20):
         cmf = mfv.rolling(window).sum() / volume.rolling(window).sum().replace(0, np.nan)
         return cmf
 
+def strict_clean_ohlcv(df):
+    # Replace zeros with NaN, then drop all rows with any NaN in OHLCV columns
+    for col in ['open', 'high', 'low', 'close', 'volume']:
+        df[col] = df[col].replace(0, np.nan)
+    df = df.dropna(subset=['open', 'high', 'low', 'close', 'volume'])
+    # Optionally clip outliers (e.g., >99th percentile)
+    for col in ['open', 'high', 'low', 'close', 'volume']:
+        upper = df[col].quantile(0.99)
+        lower = df[col].quantile(0.01)
+        df[col] = df[col].clip(lower, upper)
+    return df
+
 def engineer_features(df):
+    # --- Advanced Technical Analysis Features ---
+    # 1. Market Microstructure
+    df['order_book_imbalance'] = np.nan  # Placeholder, requires real-time order book data
+    df['bid_ask_spread'] = np.nan  # Placeholder, requires real-time order book data
+
+    # 2. On-chain Analytics
+    df['whale_activity'] = np.nan  # Placeholder, requires external on-chain API
+    df['exchange_inflow'] = np.nan  # Placeholder, requires external on-chain API
+    df['exchange_outflow'] = np.nan  # Placeholder, requires external on-chain API
+    df['network_active_addresses'] = np.nan  # Placeholder, requires external on-chain API
+
+    # 3. Sentiment Analysis
+    df['social_sentiment'] = np.nan  # Placeholder, requires external sentiment API
+    df['news_sentiment'] = np.nan  # Placeholder, requires external sentiment API
+
+    # 4. Volume Profile
+    try:
+        # Calculate volume profile features from historical data
+        price_bins = np.linspace(df['low'].min(), df['high'].max(), 20)
+        df['volume_profile'] = np.nan
+        for i in range(1, len(price_bins)):
+            mask = (df['close'] >= price_bins[i-1]) & (df['close'] < price_bins[i])
+            df.loc[mask, 'volume_profile'] = df.loc[mask, 'volume'].sum()
+        df['poc'] = price_bins[np.argmax([df.loc[(df['close'] >= price_bins[i-1]) & (df['close'] < price_bins[i]), 'volume'].sum() for i in range(1, len(price_bins))])]
+    except Exception:
+        df['volume_profile'] = np.nan
+        df['poc'] = np.nan
+
+    # 5. Market Making Indicators
+    try:
+        vwap = _compute_vwap(df['high'], df['low'], df['close'], df['volume'], window=20)
+        df['vwap_upper_band'] = vwap + df['atr']
+        df['vwap_lower_band'] = vwap - df['atr']
+    except Exception:
+        df['vwap_upper_band'] = np.nan
+        df['vwap_lower_band'] = np.nan
+
+    # 6. Inter-market Analysis
+    df['sp500_corr'] = np.nan  # Placeholder, requires external market data
+    df['gold_corr'] = np.nan   # Placeholder, requires external market data
+    df['dxy_corr'] = np.nan    # Placeholder, requires external market data
     """
     Enhanced feature engineering with 40+ predictive features
     Fixed to use correct ta library functions
     """
     df = df.copy()
+    df = strict_clean_ohlcv(df)
     # Ensure a timestamp column exists for time-based features
     try:
         if 'timestamp' not in df.columns:
@@ -316,6 +394,18 @@ def engineer_features(df):
         df['bb_low'] = ta.volatility.bollinger_lband(df['close'])
         print(f"Fallback: Engineered {len(df.columns)} basic features")
     
+    # Clean up infinities and handle warmup/NaNs without dropping all rows
+    df = df.replace([np.inf, -np.inf], np.nan)
+    # Drop an initial warmup window to avoid heavy NaNs from rolling indicators
+    warmup = 60
+    if len(df) > warmup:
+        df = df.iloc[warmup:]
+    # Fill feature NaNs forward/backward, then zeros as last resort
+    core_cols = ['timestamp', 'open', 'high', 'low', 'close', 'volume']
+    feat_cols = [c for c in df.columns if c not in core_cols]
+    if feat_cols:
+        df[feat_cols] = df[feat_cols].ffill().bfill().fillna(0)
+    
     return df
 
 def select_best_features(X, y, k=15):
@@ -394,36 +484,130 @@ def augment_data(X, y, augmentation_factor=1):
 
 def prepare_training_data_enhanced(data, feature_columns, lookback, target_horizon=5):
     """
-    Enhanced data preparation with better target creation
+    FIXED: Enhanced data preparation with proper 3-class target for LONG/SHORT/HOLD
+    Robust to missing values and small datasets to avoid negative-dimension errors.
     """
-    data = data.dropna()
-    
-    X = []
-    y = []
-    
-    for i in range(lookback, len(data) - target_horizon):
-        # Features: lookback periods of feature data
-        X.append(data[feature_columns].iloc[i-lookback:i].values)
-        
-        # Enhanced target: Consider price movement magnitude
-        current_price = data['close'].iloc[i]
-        future_price = data['close'].iloc[i + target_horizon]
-        
-        # Calculate price change percentage
-        price_change_pct = (future_price - current_price) / current_price * 100
-        
-        # More sophisticated target: 1 for significant upward movement, 0 otherwise
-        if price_change_pct > 1.0:  # 1% or more increase
-            y.append(1)
-        elif price_change_pct < -1.0:  # 1% or more decrease
-            y.append(0)
+    import numpy as np
+    from collections import Counter
+    from sklearn.feature_selection import SelectKBest, f_classif
+    from sklearn.utils import resample
+    from sklearn.preprocessing import StandardScaler
+
+    # Work on a copy and sanitize
+    df = data.copy()
+
+    # Basic column check
+    if 'close' not in df.columns:
+        print("[ERROR] 'close' column missing in data")
+        return np.empty((0, lookback, 0), dtype=np.float32), np.empty((0,), dtype=np.int64)
+
+    # Replace infs and standardize missing values
+    df = df.replace([np.inf, -np.inf], np.nan)
+
+    # Keep only required columns (preserve order)
+    needed_cols = list(dict.fromkeys(['close'] + feature_columns))
+    df = df[needed_cols]
+
+    # Ensure 'close' has no NaNs; features will be filled forward/backward then zeros
+    df['close'] = df['close'].ffill().bfill()
+    feat_df = df[feature_columns].ffill().bfill().fillna(0)
+
+    # Check minimal length to avoid negative sizes
+    min_len = max(lookback + target_horizon + 1, 50)
+    if len(df) < min_len:
+        print(f"[WARN] Not enough samples after cleaning: {len(df)} < {min_len}")
+        return np.empty((0, lookback, 0), dtype=np.float32), np.empty((0,), dtype=np.int64)
+
+    # Temporary binary labels for feature selection (UP vs DOWN)
+    prices = df['close'].values.astype(float)
+    n_target = len(prices) - target_horizon
+    if n_target <= 0:
+        print("[WARN] Not enough horizon for labeling")
+        return np.empty((0, lookback, 0), dtype=np.float32), np.empty((0,), dtype=np.int64)
+
+    temp_y = (prices[target_horizon:] > prices[:-target_horizon]).astype(np.int64)
+    flat_features = feat_df.iloc[:n_target].values.astype(np.float32)
+
+    # Guard: no features
+    if flat_features.shape[1] == 0:
+        print("[WARN] No features available for selection")
+        return np.empty((0, lookback, 0), dtype=np.float32), np.empty((0,), dtype=np.int64)
+
+    # Select top-k features
+    k = min(20, flat_features.shape[1])
+    selector = SelectKBest(f_classif, k=k)
+    try:
+        _ = selector.fit_transform(flat_features, temp_y)
+        selected_indices = selector.get_support(indices=True)
+        selected_feature_names = [feature_columns[i] for i in selected_indices]
+    except Exception as e:
+        print(f"[WARN] Feature selection failed: {e}. Falling back to first k features.")
+        selected_feature_names = feature_columns[:k]
+
+    # Build sequences using selected features
+    sel_feat = feat_df[selected_feature_names].values.astype(np.float32)
+    X_list, y_list = [], []
+    long_thr = 0.3
+    short_thr = -0.3
+
+    for i in range(lookback, len(df) - target_horizon):
+        window = sel_feat[i - lookback:i]
+        # Skip windows with any NaN just in case
+        if np.isnan(window).any():
+            continue
+        X_list.append(window)
+        current_price = prices[i]
+        future_price = prices[i + target_horizon]
+        price_change_pct = (future_price - current_price) / current_price * 100.0
+        if price_change_pct > long_thr:
+            y_list.append(2)
+        elif price_change_pct < short_thr:
+            y_list.append(0)
         else:
-            # For small movements, use trend direction
-            y.append(1 if price_change_pct > 0 else 0)
-    
-    X = np.array(X, dtype=np.float32)
-    y = np.array(y, dtype=np.int64)
-    
+            y_list.append(1)
+
+    if not X_list:
+        print("[WARN] No valid sequences after windowing")
+        return np.empty((0, lookback, 0), dtype=np.float32), np.empty((0,), dtype=np.int64)
+
+    X = np.array(X_list, dtype=np.float32)
+    y = np.array(y_list, dtype=np.int64)
+
+    # Oversample minority classes for balance (only if multiple classes present)
+    counts = Counter(y)
+    if len(counts) > 1:
+        max_count = max(counts.values())
+        X_balanced, y_balanced = [], []
+        for cls in np.unique(y):
+            idx = np.where(y == cls)[0]
+            X_cls = X[idx]
+            y_cls = y[idx]
+            if len(idx) < max_count and len(idx) > 0:
+                X_upsampled, y_upsampled = resample(X_cls, y_cls, replace=True, n_samples=max_count, random_state=42)
+                X_balanced.append(X_upsampled)
+                y_balanced.append(y_upsampled)
+            else:
+                X_balanced.append(X_cls)
+                y_balanced.append(y_cls)
+        X = np.vstack(X_balanced)
+        y = np.hstack(y_balanced)
+    print(f"[DEBUG] After balancing: {Counter(y)}")
+
+    # Normalize features with shape checks
+    try:
+        if X.size > 0 and X.ndim == 3 and X.shape[1] == lookback and X.shape[2] > 0:
+            scaler = StandardScaler()
+            X_reshaped = X.reshape(-1, X.shape[-1])
+            X_scaled = scaler.fit_transform(X_reshaped)
+            X = X_scaled.reshape(X.shape[0], X.shape[1], -1)
+        else:
+            print(f"[ERROR] Incompatible shape for deep models: X.shape={X.shape}, lookback={lookback}")
+            return np.empty((0, lookback, 0), dtype=np.float32), np.empty((0,), dtype=np.int64)
+    except Exception as e:
+        print(f"[ERROR] Exception during normalization/reshaping: {e}")
+        return np.empty((0, lookback, 0), dtype=np.float32), np.empty((0,), dtype=np.int64)
+
+    print(f"Target distribution - SHORT (0): {np.sum(y==0)}, HOLD (1): {np.sum(y==1)}, LONG (2): {np.sum(y==2)}")
     return X, y
 
 def prepare_training_data_simple(data, feature_columns, lookback):

@@ -1,0 +1,62 @@
+{
+  "timestamp": "2025-08-21T04:30:25.984697",
+  "cycle_time_seconds": 2141.810166120529,
+  "total_symbols": 11,
+  "successful_trades": 4,
+  "realized_pnl": 0.0,
+  "unrealized_pnl": 0.0,
+  "trades": [
+    {
+      "symbol": "ADAUSDT",
+      "action": "HOLD",
+      "price": 0.8824,
+      "amount": 1,
+      "confidence": 0.9999125599861145,
+      "prediction": [
+        6.0878010117448866e-05,
+        0.9999125599861145,
+        2.655848948052153e-05
+      ],
+      "volatility": 0.0036138972949390303
+    },
+    {
+      "symbol": "DOTUSDT",
+      "action": "HOLD",
+      "price": 3.891,
+      "amount": 1,
+      "confidence": 0.9999167919158936,
+      "prediction": [
+        4.344605376616073e-05,
+        0.9999167919158936,
+        3.9769626454244644e-05
+      ],
+      "volatility": 0.002923259643490236
+    },
+    {
+      "symbol": "DOGEUSDT",
+      "action": "HOLD",
+      "price": 0.22147,
+      "amount": 1,
+      "confidence": 0.9999167919158936,
+      "prediction": [
+        2.8117237405922424e-05,
+        0.9999167919158936,
+        5.511229875310164e-05
+      ],
+      "volatility": 0.003255455552671758
+    },
+    {
+      "symbol": "ETHUSDT",
+      "action": "HOLD",
+      "price": 4350.99,
+      "amount": 1,
+      "confidence": 0.9999504089355469,
+      "prediction": [
+        2.1820387331672464e-05,
+        0.9999504089355469,
+        2.7781165840679023e-05
+      ],
+      "volatility": 0.003522765831040149
+    }
+  ]
+}
